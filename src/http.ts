@@ -29,8 +29,8 @@ import type {
   WritableUserDirectory,
 } from './types.js'
 
-/** 请求体上限：本插件的载荷都很小。 */
-const MAX_BODY_BYTES = 64 * 1024
+/** 请求体上限：支持登录页自定义 Logo 上传（base64 图片）。 */
+const MAX_BODY_BYTES = 1024 * 1024
 
 /** 路由依赖。 */
 export interface RouteContext {
@@ -45,6 +45,14 @@ export interface RouteContext {
   switchDirectory: (mode: DirectoryMode, database?: DatabaseConfig, ldap?: LdapConfig) => Promise<void>
   /** 环境变量管理员（本地兜底账号）。 */
   getAdmin: () => AdminCredential | undefined
+  /** 获取登录页系统名称。 */
+  getSystemName?: () => string
+  /** 设置登录页系统名称。 */
+  setSystemName?: (name: string) => void
+  /** 获取登录页自定义 Logo（data URL）。 */
+  getLogoDataUrl?: () => string | undefined
+  /** 设置登录页自定义 Logo（空字符串表示清除恢复默认）。 */
+  setLogoDataUrl?: (dataUrl: string) => void
   /** 登记一次签发，用于后续按用户批量吊销。 */
   track: (jti: string, userId: string, expiresAt: number) => void
   /** 票据是否已被吊销。 */
@@ -156,6 +164,39 @@ export function registerUserRoutes(ctx: RouteContext, register: RouteRegistrar):
       handler: handler as unknown as HostHandler,
     }))
   }
+
+  mount('/user-manager/branding', async (req, res) => {
+    if (req.method === 'GET') {
+      return sendJson(res, 200, {
+        ok: true,
+        systemName: ctx.getSystemName ? ctx.getSystemName() : 'DeepSeek Harness',
+        logoDataUrl: ctx.getLogoDataUrl ? (ctx.getLogoDataUrl() ?? '') : '',
+      })
+    }
+    if (req.method !== 'POST') {
+      return sendJson(res, 405, { ok: false, error: '仅支持 GET/POST' })
+    }
+    const principal = principalFromRequest(req, ctx)
+    if (principal === undefined) return sendJson(res, 401, { ok: false, error: '未登录' })
+    if (principal.role !== 'admin') return sendJson(res, 403, { ok: false, error: '仅管理员可修改' })
+    const body = await readJsonBody(req)
+    if (body === undefined) return sendJson(res, 400, { ok: false, error: '请求体过大或格式错误（图标请控制在 512KB 以内）' })
+    if (typeof body.systemName === 'string' && ctx.setSystemName) {
+      ctx.setSystemName(body.systemName.trim())
+    }
+    if (typeof body.logoDataUrl === 'string' && ctx.setLogoDataUrl) {
+      const logo = body.logoDataUrl.trim()
+      if (logo !== '' && !/^data:image\/(png|jpeg|jpg|webp|svg\+xml|gif|x-icon|vnd\.microsoft\.icon);base64,/i.test(logo)) {
+        return sendJson(res, 400, { ok: false, error: '仅支持 PNG/JPG/WebP/SVG/GIF/ICO 格式的图片' })
+      }
+      ctx.setLogoDataUrl(logo)
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      systemName: ctx.getSystemName ? ctx.getSystemName() : 'DeepSeek Harness',
+      logoDataUrl: ctx.getLogoDataUrl ? (ctx.getLogoDataUrl() ?? '') : '',
+    })
+  })
 
   mount('/user-manager/login', async (req, res) => {
     if (req.method !== 'POST') return sendText(res, 405, 'method not allowed')

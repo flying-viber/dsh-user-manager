@@ -1,7 +1,11 @@
 {
   "name": "dsh-user-manager",
-  "version": "1.0.0",
-  "description": "DeepSeek Harness (dsh) plugin: user management (database or LDAP) plus per-user session isolation. Adds a login gate, HTTP-level authorization of /api methods, and an admin user console.",
+  "version": "1.1.0",
+  "description": "DeepSeek Harness (dsh) plugin: user management (SQLite/MySQL/Postgres or LDAP), per-user session isolation, light-theme login UI with custom branding and logo upload, and an in-app admin console.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/flying-viber/dsh-user-manager.git"
+  },
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -20,8 +24,11 @@
   "files": [
     "lib",
     "scripts",
+    "docs",
+    "screenshots.json",
     "cordis.patch.yml",
     "README.md",
+    "README.en.md",
     "AGENTS.md"
   ],
   "scripts": {

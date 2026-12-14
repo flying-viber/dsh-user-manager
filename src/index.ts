@@ -29,6 +29,7 @@ import {
 } from './config.js'
 import { registerApiGate, type ApiProxyLike, type RouteRegistrar } from './gate.js'
 import { hijackEventUpgrades, wrapEventStreams, type EventsStreams } from './events-ws.js'
+import { installGatewayGate } from './gateway-gate.js'
 import { registerUserRoutes } from './http.js'
 import { DatabaseUserDirectory } from './db/user-directory.js'
 import { LdapUserDirectory } from './ldap.js'
@@ -185,6 +186,10 @@ export function apply(ctx: Context, config: PluginConfig): void {
     getConnection,
     switchDirectory,
     getAdmin: () => admin,
+    getSystemName: () => store.getSystemName(),
+    setSystemName: (n: string) => store.setSystemName(n),
+    getLogoDataUrl: () => store.getLogoDataUrl(),
+    setLogoDataUrl: (u: string) => store.setLogoDataUrl(u),
     track: (jti, userId, expiresAt) => revocations.track(jti, userId, expiresAt),
     isRevoked: jti => revocations.has(jti),
     revokeUser: userId => {
@@ -203,7 +208,7 @@ export function apply(ctx: Context, config: PluginConfig): void {
       handler: (_req, res) => {
         const response = res as { writeHead: (status: number, headers: Record<string, string>) => void; end: (body: string) => void }
         response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-        response.end(renderLoginPage())
+        response.end(renderLoginPage(store.getSystemName(), store.getLogoDataUrl()))
       },
     })
     ctx.effect(() => disposeLoginPage, 'user-manager: login page')
@@ -259,6 +264,28 @@ export function apply(ctx: Context, config: PluginConfig): void {
       })
     }
 
+    // dsh 0.2.2-rc.3+ 新架构适配（无 apiProxy，改用 typertGateway + remoteAccess + sessionController）
+    if (existing === undefined) {
+      ctx.inject(['typertGateway', 'remoteAccess', 'sessionController'], gwCtx => {
+        const g = gwCtx as unknown as {
+          typertGateway?: Parameters<typeof installGatewayGate>[0]['typertGateway']
+          remoteAccess?: Parameters<typeof installGatewayGate>[0]['remoteAccess']
+          sessionController?: Parameters<typeof installGatewayGate>[0]['sessionController']
+        }
+        const disposeGw = installGatewayGate({
+          store,
+          auth,
+          authView,
+          webServer: webServer as unknown as { server?: import('node:http').Server },
+          typertGateway: g.typertGateway,
+          remoteAccess: g.remoteAccess,
+          sessionController: g.sessionController,
+          log,
+        })
+        gwCtx.effect(() => disposeGw, 'user-manager: gateway gate')
+      })
+    }
+
     // 升级分发鉴权不依赖 apiProxy（Cookie → 主体 → 过滤上下文），apply 时立即安装。
     const disposeHijack = hijackEventUpgrades(
       { ...filterCtx, authView },
@@ -268,7 +295,7 @@ export function apply(ctx: Context, config: PluginConfig): void {
   }
 
   // 登录遮罩：注入在 <body> 起始处，应用脚本之前。
-  const disposeTap = webServer.tapIndex(html => injectGate(html))
+  const disposeTap = webServer.tapIndex(html => injectGate(html, config.loginGate !== false, store.getSystemName(), store.getLogoDataUrl()))
   ctx.effect(() => disposeTap, 'user-manager: index tap')
 
   // 定期清理过期的吊销登记。
@@ -290,8 +317,13 @@ export function apply(ctx: Context, config: PluginConfig): void {
  * （body 行紧跟 <body> 开标签），再依次应用 tapIndex 的变换，因此这里插入的
  * 脚本排在所有注入行之后、应用自带脚本之前 —— 刚好能挡住未登录的首屏。
  */
-function injectGate(html: string): string {
-  const script = '<script>(function(){try{' + GATE_SCRIPT + '}catch(e){}})();</script>'
+function injectGate(html: string, loginGate: boolean, systemName: string, logoDataUrl?: string): string {
+  const sysVar = 'window.__dshUserManagerSystemName=' + JSON.stringify(systemName || 'DeepSeek Harness') + ';'
+    + 'window.__dshUserManagerLogoDataUrl=' + JSON.stringify(logoDataUrl || '') + ';'
+  const body = loginGate
+    ? sysVar + GATE_SCRIPT
+    : sysVar + 'window.__dshUserManagerLoginGateDisabled=true;'
+  const script = '<script>(function(){try{' + body + '}catch(e){}})();</script>'
   const open = /<body(?:\s[^>]*)?>/i.exec(html)
   if (open === null) return `${script}${html}`
   const at = open.index + open[0].length
@@ -309,7 +341,7 @@ function show(){
   if(document.getElementById(id))return;
   var d=document.createElement('div');
   d.id=id;
-  d.setAttribute('style','position:fixed;inset:0;z-index:2147483644;background:#16181d;');
+  d.setAttribute('style','position:fixed;inset:0;z-index:2147483644;background:#f6f8fc;');
   (document.body||document.documentElement).appendChild(d);
 }
 show();

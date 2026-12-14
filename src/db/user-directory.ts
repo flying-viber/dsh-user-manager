@@ -168,8 +168,8 @@ export function normalizeUsername(raw: string): string {
 
 /** 口令强度校验：只设下限。 */
 export function assertPassword(password: string): void {
-  if (typeof password !== 'string' || password.length < 8) {
-    throw new Error('口令至少 8 位')
+  if (typeof password !== 'string' || password.length < 6) {
+    throw new Error('口令至少 6 位')
   }
 }
 

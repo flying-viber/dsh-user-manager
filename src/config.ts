@@ -83,6 +83,7 @@ export const Config = Schema.object({
     adminOnlyMethods: Schema.array(Schema.string()).description('额外限定管理员才能调用的 /api 方法。'),
   }).description('登录态与口令策略。'),
   enforce: Schema.boolean().default(true).description('启用 /api 方法鉴权与会话隔离；关闭后仅提供用户管理。'),
+  loginGate: Schema.boolean().default(true).description('未登录时弹出前端登录遮罩；外层已有认证网关时可关闭。'),
 })
 
 /** 鉴权设置的默认值（config 里 auth 为 Partial）。 */

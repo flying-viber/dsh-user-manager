@@ -6,8 +6,9 @@
  * 安装提示而不是栈回溯。
  */
 
+import { mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { resolve as resolvePath } from 'node:path'
+import { dirname, resolve as resolvePath } from 'node:path'
 import { resolveDshHome } from '../config.js'
 import type { DatabaseConfig } from '../types.js'
 
@@ -75,21 +76,44 @@ export async function createSqlClient(config: DatabaseConfig): Promise<SqlClient
 async function openClient(config: DatabaseConfig): Promise<SqlClient> {
   if (config.engine === 'sqlite') {
     const filename = resolvePath(resolveDshHome(), config.filename ?? 'dsh-users.sqlite')
-    let Database: (new (path: string, options?: { fileMustExist?: boolean }) => SqliteLike)
+    mkdirSync(dirname(filename), { recursive: true })
+    let Database: (new (path: string, options?: { fileMustExist?: boolean }) => SqliteLike) | undefined
     try {
       Database = require('better-sqlite3') as typeof Database
     } catch {
+      Database = undefined
+    }
+    if (Database !== undefined) {
+      const db = new Database(filename)
+      db.pragma('journal_mode = WAL')
+      return {
+        engine: 'sqlite',
+        async query(sql, params = []) {
+          return db.prepare(sql).all(...params) as SqlRow[]
+        },
+        async execute(sql, params = []) {
+          return Number(db.prepare(sql).run(...params).changes)
+        },
+        async close() {
+          db.close()
+        },
+      }
+    }
+    let NodeSqlite: { DatabaseSync: new (path: string) => NodeSqliteLike }
+    try {
+      NodeSqlite = require('node:sqlite') as typeof NodeSqlite
+    } catch {
       return missingDriver('sqlite', 'better-sqlite3')
     }
-    const db = new Database(filename)
-    db.pragma('journal_mode = WAL')
+    const db = new NodeSqlite.DatabaseSync(filename)
+    db.exec('PRAGMA journal_mode = WAL')
     return {
       engine: 'sqlite',
       async query(sql, params = []) {
         return db.prepare(sql).all(...params) as SqlRow[]
       },
       async execute(sql, params = []) {
-        return db.prepare(sql).run(...params).changes
+        return Number(db.prepare(sql).run(...params).changes)
       },
       async close() {
         db.close()
@@ -205,6 +229,12 @@ interface SqliteStatement {
 }
 interface SqliteLike {
   pragma(source: string): unknown
+  prepare(sql: string): SqliteStatement
+  close(): void
+}
+
+interface NodeSqliteLike {
+  exec(sql: string): void
   prepare(sql: string): SqliteStatement
   close(): void
 }

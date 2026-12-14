@@ -17,6 +17,10 @@ interface StateFile {
   mode?: DirectoryMode
   database?: DatabaseConfig
   ldap?: LdapConfig
+  /** 登录页自定义系统名称。 */
+  systemName?: string
+  /** 登录页自定义 Logo（data:image/... base64 URL）。 */
+  logoDataUrl?: string
   /** 用户 id → 其拥有的会话 id 列表。 */
   ownership: Record<string, string[]>
 }
@@ -31,6 +35,8 @@ export class StateStore {
   private mode: DirectoryMode | undefined
   private database: DatabaseConfig | undefined
   private ldap: LdapConfig | undefined
+  private systemName: string | undefined
+  private logoDataUrl: string | undefined
   /** 会话 id → 拥有者用户 id（与落盘结构互为倒置，便于列举时 O(1) 判定）。 */
   private readonly ownerOf = new Map<string, string>()
   /** 用户 id → 会话 id 列表（保持创建顺序，落盘用）。 */
@@ -52,6 +58,12 @@ export class StateStore {
     if (data.mode === 'database' || data.mode === 'ldap') this.mode = data.mode
     if (data.database !== undefined) this.database = data.database
     if (data.ldap !== undefined) this.ldap = data.ldap
+    if (typeof data.systemName === 'string' && data.systemName.trim() !== '') {
+      this.systemName = data.systemName.trim()
+    }
+    if (typeof data.logoDataUrl === 'string' && data.logoDataUrl.startsWith('data:image/')) {
+      this.logoDataUrl = data.logoDataUrl
+    }
     const ownership = data.ownership ?? {}
     for (const [userId, sessionIds] of Object.entries(ownership)) {
       if (!Array.isArray(sessionIds)) continue
@@ -76,6 +88,8 @@ export class StateStore {
       ...(this.mode === undefined ? {} : { mode: this.mode }),
       ...(this.database === undefined ? {} : { database: this.database }),
       ...(this.ldap === undefined ? {} : { ldap: this.ldap }),
+      ...(this.systemName === undefined ? {} : { systemName: this.systemName }),
+      ...(this.logoDataUrl === undefined ? {} : { logoDataUrl: this.logoDataUrl }),
     }
     mkdirSync(dirname(this.path), { recursive: true })
     writeFileSync(this.path, stringify(data), 'utf8')
@@ -94,6 +108,26 @@ export class StateStore {
 
   getLdap(): LdapConfig | undefined {
     return this.ldap
+  }
+
+  getSystemName(): string {
+    return this.systemName ?? 'DeepSeek Harness'
+  }
+
+  setSystemName(name: string): void {
+    const trimmed = name.trim()
+    this.systemName = trimmed === '' ? undefined : trimmed
+    this.save()
+  }
+
+  getLogoDataUrl(): string | undefined {
+    return this.logoDataUrl
+  }
+
+  setLogoDataUrl(dataUrl: string | undefined): void {
+    const trimmed = (dataUrl ?? '').trim()
+    this.logoDataUrl = trimmed === '' ? undefined : trimmed
+    this.save()
   }
 
   /** 覆盖页面配置并落盘。 */

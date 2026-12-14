@@ -100,6 +100,8 @@ export interface PluginConfig {
   auth?: Partial<AuthConfig>
   /** 是否启用 /api 方法鉴权。关闭后插件只提供用户管理，不做隔离。 */
   enforce: boolean
+  /** 是否启用前端登录遮罩（默认 true；外层已有网关认证时可设为 false）。 */
+  loginGate?: boolean
 }
 
 /** 解析后的完整鉴权设置（默认值已填充）。 */
