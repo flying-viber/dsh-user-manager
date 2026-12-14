@@ -14,18 +14,15 @@
 ## 界面预览
 
 ### 1. 浅色登录页（支持自定义系统名称与 Logo）
-![浅色登录页](docs/images/01-login-page.png)
+<img width="1563" height="1351" alt="image" src="https://github.com/user-attachments/assets/ec3bce5e-3b7a-410b-81af-f07ba98e9276" />
 
 ### 2. 管理员登录后视图
 ![管理员首页](docs/images/02-admin-home.png)
 
-### 3. 设置页 · 用户管理（用户列表）
-![用户列表](docs/images/03-settings-users.png)
-
-### 4. 设置页 · 登录页设置（自定义系统名与上传 Logo）
+### 3. 设置页 · 登录页设置（自定义系统名与上传 Logo）
 ![登录页设置](docs/images/04-settings-login-page.png)
 
-### 5. 普通用户登录后视图（会话隔离 + 我的密码弹窗）
+### 4. 普通用户登录后视图（会话隔离 + 我的密码弹窗）
 ![普通用户视图](docs/images/05-user-lisi-home.png)
 
 ## 安装
